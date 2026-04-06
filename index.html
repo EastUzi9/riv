@@ -1,0 +1,1453 @@
+import { useState, useEffect, useRef } from "react";
+
+const COLORS = {
+  bg: "#0a0a0f",
+  surface: "#111118",
+  surfaceAlt: "#16161f",
+  border: "#1e1e2e",
+  accent: "#00e5ff",
+  accentDim: "#00e5ff22",
+  accentGlow: "#00e5ff44",
+  green: "#00ff88",
+  red: "#ff3b5c",
+  yellow: "#ffd93d",
+  purple: "#9d7fff",
+  text: "#f0f0ff",
+  textMuted: "#6b6b8a",
+  textDim: "#3a3a55",
+};
+
+const GAMES = [
+  { id: "rl", name: "Rocket League", icon: "🚀", color: "#00e5ff" },
+  { id: "fifa", name: "EA FC 25", icon: "⚽", color: "#00ff88" },
+  { id: "chess", name: "Chess.com", icon: "♟️", color: "#ffd93d" },
+  { id: "cod", name: "Warzone", icon: "🎯", color: "#ff3b5c" },
+  { id: "val", name: "Valorant", icon: "🔫", color: "#9d7fff" },
+];
+
+const MOCK_QUEUE = [
+  { id: 1, player: "Nitro_X", avatar: "N", game: "rl", format: "BO3 1v1", stake: 25, elo: 1840, wait: "2m", gameColor: "#00e5ff" },
+  { id: 2, player: "GoalMachine", avatar: "G", game: "fifa", format: "1 Leg", stake: 50, elo: 2100, wait: "5m", gameColor: "#00ff88" },
+  { id: 3, player: "PawnStorm99", avatar: "P", game: "chess", format: "10+0 Blitz", stake: 10, elo: 1620, wait: "1m", gameColor: "#ffd93d" },
+  { id: 4, player: "Clutch_Ade", avatar: "C", game: "rl", format: "BO5 1v1", stake: 100, elo: 2340, wait: "8m", gameColor: "#00e5ff" },
+  { id: 5, player: "xSniper47", avatar: "X", game: "cod", format: "SnD 1v1", stake: 20, elo: 1780, wait: "3m", gameColor: "#ff3b5c" },
+  { id: 6, player: "Dribble_God", avatar: "D", game: "fifa", format: "1 Leg", stake: 15, elo: 1950, wait: "7m", gameColor: "#00ff88" },
+];
+
+const LEADERBOARD = [
+  { rank: 1, player: "Clutch_Ade", wins: 87, losses: 12, earnings: 3420, streak: 11, game: "🚀" },
+  { rank: 2, player: "GoalMachine", wins: 74, losses: 18, earnings: 2890, streak: 6, game: "⚽" },
+  { rank: 3, player: "PawnStorm99", wins: 68, losses: 21, earnings: 1950, streak: 3, game: "♟️" },
+  { rank: 4, player: "Nitro_X", wins: 61, losses: 29, earnings: 1740, streak: 0, game: "🚀" },
+  { rank: 5, player: "xSniper47", wins: 55, losses: 33, earnings: 1200, streak: 4, game: "🎯" },
+  { rank: 6, player: "Dribble_God", wins: 49, losses: 38, earnings: 980, streak: 2, game: "⚽" },
+  { rank: 7, player: "VaultBreaker", wins: 44, losses: 40, earnings: 740, streak: 0, game: "🔫" },
+  { rank: 8, player: "You", wins: 21, losses: 15, earnings: 320, streak: 3, game: "🚀", isYou: true },
+];
+
+const FEED = [
+  { id: 1, type: "win", player: "Clutch_Ade", vs: "Nitro_X", amount: 100, game: "🚀 Rocket League", time: "2m ago" },
+  { id: 2, type: "new_bet", player: "GoalMachine", amount: 50, game: "⚽ EA FC 25", time: "4m ago" },
+  { id: 3, type: "win", player: "PawnStorm99", vs: "xSniper47", amount: 20, game: "♟️ Chess", time: "9m ago" },
+  { id: 4, type: "milestone", player: "Clutch_Ade", text: "reached €3,000 earnings", time: "12m ago" },
+  { id: 5, type: "new_bet", player: "Dribble_God", amount: 15, game: "⚽ EA FC 25", time: "15m ago" },
+  { id: 6, type: "win", player: "GoalMachine", vs: "VaultBreaker", amount: 75, game: "⚽ EA FC 25", time: "22m ago" },
+];
+
+const TRANSACTIONS = [
+  { type: "win", desc: "Beat Nitro_X · Rocket League BO3", amount: "+€22.50", date: "Today", color: COLORS.green },
+  { type: "loss", desc: "Lost to GoalMachine · EA FC", amount: "-€25.00", date: "Today", color: COLORS.red },
+  { type: "deposit", desc: "Crypto deposit · 0x3f...a9b2", amount: "+€100.00", date: "Yesterday", color: COLORS.accent },
+  { type: "win", desc: "Beat xSniper47 · Rocket League", amount: "+€45.00", date: "2 days ago", color: COLORS.green },
+  { type: "withdraw", desc: "Withdrawal to wallet", amount: "-€50.00", date: "3 days ago", color: COLORS.textMuted },
+];
+
+const css = `
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: ${COLORS.bg};
+    color: ${COLORS.text};
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    overflow-x: hidden;
+  }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: ${COLORS.bg}; }
+  ::-webkit-scrollbar-thumb { background: ${COLORS.border}; border-radius: 4px; }
+
+  .app { display: flex; min-height: 100vh; }
+
+  /* SIDEBAR */
+  .sidebar {
+    width: 220px;
+    min-height: 100vh;
+    background: ${COLORS.surface};
+    border-right: 1px solid ${COLORS.border};
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    padding: 24px 20px 20px;
+    border-bottom: 1px solid ${COLORS.border};
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-mark {
+    width: 36px; height: 36px;
+    background: ${COLORS.accent};
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700;
+    font-size: 18px;
+    color: ${COLORS.bg};
+    letter-spacing: -1px;
+    font-family: 'JetBrains Mono', monospace;
+    box-shadow: 0 0 20px ${COLORS.accentGlow};
+    flex-shrink: 0;
+  }
+
+  .logo-text {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: ${COLORS.text};
+    text-transform: uppercase;
+  }
+
+  .logo-text span { color: ${COLORS.accent}; }
+
+  .nav { padding: 16px 12px; flex: 1; }
+
+  .nav-section {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: ${COLORS.textDim};
+    text-transform: uppercase;
+    padding: 8px 8px 6px;
+    margin-top: 8px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    color: ${COLORS.textMuted};
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    transition: all 0.15s;
+    margin-bottom: 2px;
+    border: 1px solid transparent;
+    text-transform: uppercase;
+  }
+
+  .nav-item:hover { background: ${COLORS.surfaceAlt}; color: ${COLORS.text}; }
+  .nav-item.active {
+    background: ${COLORS.accentDim};
+    color: ${COLORS.accent};
+    border-color: ${COLORS.accentGlow};
+  }
+
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+  .wallet-card {
+    margin: 12px;
+    background: linear-gradient(135deg, #0d1f2d 0%, #0a1628 100%);
+    border: 1px solid ${COLORS.accentGlow};
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .wallet-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: ${COLORS.textMuted};
+    text-transform: uppercase;
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 4px;
+  }
+
+  .wallet-balance {
+    font-size: 26px;
+    font-weight: 700;
+    color: ${COLORS.accent};
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: -1px;
+    margin-bottom: 12px;
+  }
+
+  .wallet-btns { display: flex; gap: 6px; }
+
+  .wallet-btn {
+    flex: 1;
+    padding: 7px 0;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: none;
+    font-family: 'Rajdhani', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .wallet-btn.dep {
+    background: ${COLORS.accent};
+    color: ${COLORS.bg};
+  }
+
+  .wallet-btn.dep:hover { filter: brightness(1.15); box-shadow: 0 0 12px ${COLORS.accentGlow}; }
+
+  .wallet-btn.with {
+    background: transparent;
+    border: 1px solid ${COLORS.border};
+    color: ${COLORS.textMuted};
+  }
+
+  .wallet-btn.with:hover { border-color: ${COLORS.textMuted}; color: ${COLORS.text}; }
+
+  /* MAIN */
+  .main { margin-left: 220px; flex: 1; min-height: 100vh; }
+
+  /* TOPBAR */
+  .topbar {
+    height: 60px;
+    background: ${COLORS.surface};
+    border-bottom: 1px solid ${COLORS.border};
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    position: sticky; top: 0; z-index: 50;
+  }
+
+  .page-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: ${COLORS.text};
+  }
+
+  .topbar-right { display: flex; align-items: center; gap: 16px; }
+
+  .user-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: ${COLORS.surfaceAlt};
+    border: 1px solid ${COLORS.border};
+    border-radius: 100px;
+    padding: 6px 14px 6px 8px;
+    cursor: pointer;
+  }
+
+  .avatar {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, ${COLORS.accent}, ${COLORS.purple});
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: ${COLORS.bg};
+  }
+
+  .user-name { font-size: 13px; font-weight: 600; }
+
+  .notif-btn {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    background: ${COLORS.surfaceAlt};
+    border: 1px solid ${COLORS.border};
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    font-size: 16px;
+    position: relative;
+  }
+
+  .notif-dot {
+    position: absolute;
+    top: 6px; right: 6px;
+    width: 7px; height: 7px;
+    background: ${COLORS.red};
+    border-radius: 50%;
+    border: 1.5px solid ${COLORS.surface};
+  }
+
+  /* CONTENT */
+  .content { padding: 28px; }
+
+  /* STATS ROW */
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+
+  .stat-card {
+    background: ${COLORS.surface};
+    border: 1px solid ${COLORS.border};
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--c, ${COLORS.accent});
+  }
+
+  .stat-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: ${COLORS.textMuted};
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 8px;
+  }
+
+  .stat-val {
+    font-size: 28px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: -1px;
+    color: var(--c, ${COLORS.accent});
+    line-height: 1;
+  }
+
+  .stat-sub { font-size: 12px; color: ${COLORS.textMuted}; margin-top: 6px; }
+
+  /* GRID LAYOUT */
+  .grid-2 { display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+  .grid-2-rev { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+
+  /* PANEL */
+  .panel {
+    background: ${COLORS.surface};
+    border: 1px solid ${COLORS.border};
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid ${COLORS.border};
+  }
+
+  .panel-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-family: 'JetBrains Mono', monospace;
+    color: ${COLORS.text};
+  }
+
+  .panel-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 3px 8px;
+    border-radius: 100px;
+    background: ${COLORS.accentDim};
+    color: ${COLORS.accent};
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .panel-btn {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: ${COLORS.accent};
+    cursor: pointer;
+    text-transform: uppercase;
+    background: none;
+    border: none;
+    font-family: 'Rajdhani', sans-serif;
+  }
+
+  /* QUEUE */
+  .queue-filters {
+    display: flex;
+    gap: 6px;
+    padding: 12px 20px;
+    border-bottom: 1px solid ${COLORS.border};
+    overflow-x: auto;
+  }
+
+  .filter-chip {
+    padding: 5px 12px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    border: 1px solid ${COLORS.border};
+    color: ${COLORS.textMuted};
+    background: transparent;
+    white-space: nowrap;
+    font-family: 'Rajdhani', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .filter-chip:hover { border-color: ${COLORS.textMuted}; color: ${COLORS.text}; }
+  .filter-chip.active {
+    background: ${COLORS.accentDim};
+    border-color: ${COLORS.accent};
+    color: ${COLORS.accent};
+  }
+
+  .queue-item {
+    display: flex;
+    align-items: center;
+    padding: 14px 20px;
+    border-bottom: 1px solid ${COLORS.border};
+    gap: 14px;
+    transition: background 0.15s;
+  }
+
+  .queue-item:hover { background: ${COLORS.surfaceAlt}; }
+  .queue-item:last-child { border-bottom: none; }
+
+  .q-avatar {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    font-weight: 700;
+    color: ${COLORS.bg};
+    flex-shrink: 0;
+  }
+
+  .q-info { flex: 1; }
+  .q-player { font-size: 15px; font-weight: 700; }
+  .q-meta { font-size: 12px; color: ${COLORS.textMuted}; margin-top: 2px; }
+  .q-meta span { color: var(--gc); margin-right: 6px; }
+
+  .q-elo {
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: ${COLORS.textMuted};
+    text-align: center;
+  }
+
+  .q-elo strong { display: block; font-size: 14px; color: ${COLORS.text}; }
+
+  .q-stake {
+    font-size: 18px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    color: ${COLORS.text};
+    text-align: right;
+    min-width: 64px;
+  }
+
+  .match-btn {
+    padding: 7px 16px;
+    background: ${COLORS.accent};
+    color: ${COLORS.bg};
+    border: none;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    font-family: 'Rajdhani', sans-serif;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .match-btn:hover { filter: brightness(1.15); box-shadow: 0 0 14px ${COLORS.accentGlow}; }
+
+  /* CREATE BET */
+  .create-bet {
+    background: linear-gradient(135deg, #0d1a2e 0%, #0a0f1e 100%);
+    border: 1px solid ${COLORS.accentGlow};
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+
+  .create-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-family: 'JetBrains Mono', monospace;
+    color: ${COLORS.accent};
+    margin-bottom: 16px;
+  }
+
+  .game-select { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+
+  .game-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid ${COLORS.border};
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: ${COLORS.textMuted};
+    background: transparent;
+    font-family: 'Rajdhani', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .game-chip:hover { border-color: ${COLORS.textMuted}; }
+  .game-chip.sel { border-color: var(--gc); color: var(--gc); background: color-mix(in srgb, var(--gc) 10%, transparent); }
+
+  .bet-inputs { display: flex; gap: 10px; margin-bottom: 14px; }
+
+  .bet-input-group { flex: 1; }
+  .bet-input-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: ${COLORS.textMuted}; font-family: 'JetBrains Mono', monospace; margin-bottom: 5px; }
+
+  .bet-input {
+    width: 100%;
+    background: ${COLORS.bg};
+    border: 1px solid ${COLORS.border};
+    border-radius: 7px;
+    padding: 9px 12px;
+    color: ${COLORS.text};
+    font-size: 15px;
+    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .bet-input:focus { border-color: ${COLORS.accent}; }
+
+  .bet-select {
+    width: 100%;
+    background: ${COLORS.bg};
+    border: 1px solid ${COLORS.border};
+    border-radius: 7px;
+    padding: 9px 12px;
+    color: ${COLORS.text};
+    font-size: 14px;
+    font-weight: 600;
+    font-family: 'Rajdhani', sans-serif;
+    outline: none;
+  }
+
+  .escrow-note {
+    font-size: 11px;
+    color: ${COLORS.textMuted};
+    background: ${COLORS.surface};
+    border: 1px solid ${COLORS.border};
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+    line-height: 1.5;
+  }
+
+  .escrow-note strong { color: ${COLORS.yellow}; }
+
+  .post-btn {
+    width: 100%;
+    padding: 12px;
+    background: ${COLORS.accent};
+    color: ${COLORS.bg};
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    font-family: 'Rajdhani', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .post-btn:hover { filter: brightness(1.1); box-shadow: 0 0 20px ${COLORS.accentGlow}; }
+
+  /* LEADERBOARD */
+  .lb-item {
+    display: flex;
+    align-items: center;
+    padding: 12px 20px;
+    border-bottom: 1px solid ${COLORS.border};
+    gap: 14px;
+    transition: background 0.15s;
+  }
+
+  .lb-item:hover { background: ${COLORS.surfaceAlt}; }
+  .lb-item:last-child { border-bottom: none; }
+  .lb-item.you { background: color-mix(in srgb, ${COLORS.accent} 5%, transparent); border-left: 2px solid ${COLORS.accent}; }
+
+  .lb-rank {
+    font-size: 13px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    width: 24px;
+    text-align: center;
+    color: ${COLORS.textMuted};
+  }
+
+  .lb-rank.top { color: ${COLORS.yellow}; }
+
+  .rank-medal { font-size: 18px; }
+
+  .lb-avatar {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: ${COLORS.surfaceAlt};
+    border: 1px solid ${COLORS.border};
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .lb-info { flex: 1; }
+  .lb-player { font-size: 14px; font-weight: 700; }
+  .lb-sub { font-size: 11px; color: ${COLORS.textMuted}; }
+
+  .lb-stats { display: flex; gap: 20px; text-align: right; }
+  .lb-stat { }
+  .lb-stat-val { font-size: 14px; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+  .lb-stat-label { font-size: 10px; color: ${COLORS.textMuted}; letter-spacing: 1px; text-transform: uppercase; }
+
+  .streak-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 100px;
+    background: color-mix(in srgb, ${COLORS.green} 15%, transparent);
+    color: ${COLORS.green};
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* FEED */
+  .feed-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 20px;
+    border-bottom: 1px solid ${COLORS.border};
+  }
+
+  .feed-item:last-child { border-bottom: none; }
+
+  .feed-icon {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+
+  .feed-text { flex: 1; font-size: 13px; line-height: 1.5; }
+  .feed-text strong { color: ${COLORS.accent}; }
+  .feed-text .vs { color: ${COLORS.textMuted}; }
+  .feed-time { font-size: 11px; color: ${COLORS.textDim}; font-family: 'JetBrains Mono', monospace; }
+
+  /* WALLET PAGE */
+  .wallet-hero {
+    background: linear-gradient(135deg, #081a2e 0%, #050d1a 100%);
+    border: 1px solid ${COLORS.accentGlow};
+    border-radius: 16px;
+    padding: 32px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .wallet-hero-bal { }
+  .wallet-hero-label { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: ${COLORS.textMuted}; font-family: 'JetBrains Mono', monospace; margin-bottom: 8px; }
+  .wallet-hero-amount { font-size: 52px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: ${COLORS.accent}; letter-spacing: -2px; line-height: 1; }
+  .wallet-hero-sub { font-size: 13px; color: ${COLORS.textMuted}; margin-top: 8px; }
+
+  .wallet-actions { display: flex; gap: 12px; }
+
+  .wallet-action-btn {
+    padding: 12px 24px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: none;
+    font-family: 'Rajdhani', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .wallet-action-btn.primary { background: ${COLORS.accent}; color: ${COLORS.bg}; }
+  .wallet-action-btn.primary:hover { filter: brightness(1.1); box-shadow: 0 0 20px ${COLORS.accentGlow}; }
+  .wallet-action-btn.secondary { background: ${COLORS.surfaceAlt}; border: 1px solid ${COLORS.border}; color: ${COLORS.text}; }
+
+  .tx-item {
+    display: flex;
+    align-items: center;
+    padding: 14px 20px;
+    border-bottom: 1px solid ${COLORS.border};
+    gap: 14px;
+  }
+
+  .tx-item:last-child { border-bottom: none; }
+
+  .tx-icon {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  .tx-info { flex: 1; }
+  .tx-desc { font-size: 14px; font-weight: 600; }
+  .tx-date { font-size: 12px; color: ${COLORS.textMuted}; margin-top: 2px; }
+  .tx-amount { font-size: 18px; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+
+  .modal {
+    background: ${COLORS.surface};
+    border: 1px solid ${COLORS.border};
+    border-radius: 16px;
+    padding: 32px;
+    width: 440px;
+    max-width: 95vw;
+  }
+
+  .modal-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-family: 'JetBrains Mono', monospace;
+    color: ${COLORS.accent};
+    margin-bottom: 6px;
+  }
+
+  .modal-sub { font-size: 13px; color: ${COLORS.textMuted}; margin-bottom: 24px; }
+
+  .method-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px; }
+
+  .method-card {
+    padding: 16px;
+    border-radius: 10px;
+    border: 1px solid ${COLORS.border};
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+
+  .method-card:hover { border-color: ${COLORS.accent}; background: ${COLORS.accentDim}; }
+  .method-card.sel { border-color: ${COLORS.accent}; background: ${COLORS.accentDim}; }
+  .method-card .method-icon { font-size: 28px; margin-bottom: 8px; }
+  .method-card .method-name { font-size: 13px; font-weight: 700; }
+
+  .modal-input-group { margin-bottom: 16px; }
+  .modal-input-label { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: ${COLORS.textMuted}; font-family: 'JetBrains Mono', monospace; margin-bottom: 6px; }
+
+  .modal-input {
+    width: 100%;
+    background: ${COLORS.bg};
+    border: 1px solid ${COLORS.border};
+    border-radius: 8px;
+    padding: 11px 14px;
+    color: ${COLORS.text};
+    font-size: 16px;
+    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .modal-input:focus { border-color: ${COLORS.accent}; }
+
+  .modal-btns { display: flex; gap: 10px; margin-top: 8px; }
+
+  .modal-confirm {
+    flex: 1;
+    padding: 13px;
+    background: ${COLORS.accent};
+    color: ${COLORS.bg};
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    font-family: 'Rajdhani', sans-serif;
+    transition: all 0.15s;
+  }
+
+  .modal-confirm:hover { filter: brightness(1.1); }
+
+  .modal-cancel {
+    padding: 13px 20px;
+    background: transparent;
+    border: 1px solid ${COLORS.border};
+    color: ${COLORS.textMuted};
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: 'Rajdhani', sans-serif;
+  }
+
+  /* GLOW ANIMATION */
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 8px ${COLORS.accentGlow}; }
+    50% { box-shadow: 0 0 24px ${COLORS.accent}55; }
+  }
+
+  .live-dot {
+    display: inline-block;
+    width: 7px; height: 7px;
+    background: ${COLORS.green};
+    border-radius: 50%;
+    margin-right: 6px;
+    animation: pulse-glow 2s infinite;
+    box-shadow: 0 0 6px ${COLORS.green};
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in { animation: fadeIn 0.25s ease; }
+
+  /* ESPORTS TICKER */
+  .ticker {
+    background: ${COLORS.bg};
+    border-bottom: 1px solid ${COLORS.border};
+    padding: 7px 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .ticker-inner {
+    display: inline-block;
+    animation: ticker 25s linear infinite;
+  }
+
+  @keyframes ticker {
+    from { transform: translateX(100vw); }
+    to { transform: translateX(-100%); }
+  }
+
+  .ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 48px;
+    font-size: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    color: ${COLORS.textMuted};
+  }
+
+  .ticker-item .win { color: ${COLORS.green}; }
+  .ticker-item .loss { color: ${COLORS.red}; }
+`;
+
+export default function Rivalr() {
+  const [page, setPage] = useState("lobby");
+  const [gameFilter, setGameFilter] = useState("all");
+  const [selectedGame, setSelectedGame] = useState("rl");
+  const [stakeInput, setStakeInput] = useState("25");
+  const [showDeposit, setShowDeposit] = useState(false);
+  const [depositMethod, setDepositMethod] = useState("crypto");
+  const [depositAmount, setDepositAmount] = useState("100");
+  const [balance, setBalance] = useState(142.50);
+  const [matchedId, setMatchedId] = useState(null);
+
+  const filtered = gameFilter === "all" ? MOCK_QUEUE : MOCK_QUEUE.filter(q => q.game === gameFilter);
+
+  const handleMatch = (id) => {
+    setMatchedId(id);
+    setTimeout(() => setMatchedId(null), 2500);
+  };
+
+  const handleDeposit = () => {
+    const amt = parseFloat(depositAmount) || 0;
+    if (amt > 0) {
+      setBalance(b => +(b + amt).toFixed(2));
+      setShowDeposit(false);
+    }
+  };
+
+  return (
+    <>
+      <style>{css}</style>
+      <div className="app">
+        {/* SIDEBAR */}
+        <aside className="sidebar">
+          <div className="logo">
+            <div className="logo-mark">R/</div>
+            <div className="logo-text">Rival<span>r</span></div>
+          </div>
+
+          <nav className="nav">
+            <div className="nav-section">Play</div>
+            {[
+              { id: "lobby", icon: "⚡", label: "Lobby" },
+              { id: "leaderboard", icon: "🏆", label: "Leaderboard" },
+              { id: "wallet", icon: "💰", label: "Wallet" },
+              { id: "feed", icon: "📡", label: "Live Feed" },
+            ].map(n => (
+              <div key={n.id} className={`nav-item ${page === n.id ? "active" : ""}`} onClick={() => setPage(n.id)}>
+                <span className="nav-icon">{n.icon}</span>
+                {n.label}
+              </div>
+            ))}
+
+            <div className="nav-section">Account</div>
+            {[
+              { id: "profile", icon: "👤", label: "Profile" },
+              { id: "history", icon: "📋", label: "History" },
+              { id: "settings", icon: "⚙️", label: "Settings" },
+            ].map(n => (
+              <div key={n.id} className={`nav-item`} onClick={() => {}}>
+                <span className="nav-icon">{n.icon}</span>
+                {n.label}
+              </div>
+            ))}
+          </nav>
+
+          <div className="wallet-card">
+            <div className="wallet-label">Balance</div>
+            <div className="wallet-balance">€{balance.toFixed(2)}</div>
+            <div className="wallet-btns">
+              <button className="wallet-btn dep" onClick={() => setShowDeposit(true)}>Deposit</button>
+              <button className="wallet-btn with">Withdraw</button>
+            </div>
+          </div>
+        </aside>
+
+        {/* MAIN */}
+        <main className="main">
+          {/* TICKER */}
+          <div className="ticker">
+            <div className="ticker-inner">
+              {[
+                { t: "Clutch_Ade", r: "won", v: "Nitro_X", a: "€100", g: "🚀 Rocket League" },
+                { t: "GoalMachine", r: "won", v: "Dribble_God", a: "€75", g: "⚽ EA FC 25" },
+                { t: "PawnStorm99", r: "won", v: "xSniper47", a: "€20", g: "♟️ Chess" },
+                { t: "New challenge posted:", r: "€50", v: "EA FC 25 1v1", a: "", g: "" },
+                { t: "Clutch_Ade", r: "won", v: "GoalMachine", a: "€45", g: "🚀 Rocket League" },
+              ].map((i, x) => (
+                <span className="ticker-item" key={x}>
+                  <span className="live-dot" style={{ display: "inline-block" }}></span>
+                  <strong>{i.t}</strong>
+                  <span className={i.r === "won" ? "win" : ""}>{i.r}</span>
+                  {i.v && <span>vs {i.v}</span>}
+                  {i.a && <strong style={{ color: COLORS.green }}>{i.a}</strong>}
+                  {i.g && <span>{i.g}</span>}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* TOPBAR */}
+          <div className="topbar">
+            <div className="page-title">
+              {page === "lobby" && "Lobby"}
+              {page === "leaderboard" && "Leaderboard"}
+              {page === "wallet" && "Wallet"}
+              {page === "feed" && "Live Feed"}
+            </div>
+            <div className="topbar-right">
+              <div className="notif-btn">🔔<div className="notif-dot"></div></div>
+              <div className="user-pill">
+                <div className="avatar">Y</div>
+                <span className="user-name">You</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="content fade-in">
+
+            {/* === LOBBY === */}
+            {page === "lobby" && (
+              <>
+                <div className="stats-row">
+                  {[
+                    { label: "Your W/L", val: "21/15", sub: "58% win rate", c: COLORS.accent },
+                    { label: "Active Bets", val: "1", sub: "€25 in escrow", c: COLORS.yellow },
+                    { label: "Earnings", val: "€320", sub: "All time", c: COLORS.green },
+                    { label: "Win Streak", val: "3🔥", sub: "Current", c: COLORS.purple },
+                  ].map((s, i) => (
+                    <div className="stat-card" key={i} style={{ "--c": s.c }}>
+                      <div className="stat-label">{s.label}</div>
+                      <div className="stat-val">{s.val}</div>
+                      <div className="stat-sub">{s.sub}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid-2">
+                  {/* Queue */}
+                  <div>
+                    <div className="panel">
+                      <div className="panel-header">
+                        <div className="panel-title"><span className="live-dot"></span>Open Challenges</div>
+                        <div className="panel-badge">{filtered.length} LIVE</div>
+                      </div>
+                      <div className="queue-filters">
+                        <button className={`filter-chip ${gameFilter === "all" ? "active" : ""}`} onClick={() => setGameFilter("all")}>All Games</button>
+                        {GAMES.map(g => (
+                          <button key={g.id} className={`filter-chip ${gameFilter === g.id ? "active" : ""}`} onClick={() => setGameFilter(g.id)} style={{ "--c": g.color }}>
+                            {g.icon} {g.name}
+                          </button>
+                        ))}
+                      </div>
+                      {filtered.map(q => (
+                        <div className="queue-item" key={q.id}>
+                          <div className="q-avatar" style={{ background: `linear-gradient(135deg, ${q.gameColor}88, ${q.gameColor}33)`, color: q.gameColor, border: `1px solid ${q.gameColor}44` }}>
+                            {q.avatar}
+                          </div>
+                          <div className="q-info">
+                            <div className="q-player">{q.player}</div>
+                            <div className="q-meta" style={{ "--gc": q.gameColor }}>
+                              <span>{GAMES.find(g => g.id === q.game)?.icon} {GAMES.find(g => g.id === q.game)?.name}</span>
+                              {q.format} · {q.wait} ago
+                            </div>
+                          </div>
+                          <div className="q-elo">
+                            <strong>{q.elo}</strong>ELO
+                          </div>
+                          <div className="q-stake">€{q.stake}</div>
+                          {matchedId === q.id
+                            ? <div style={{ fontSize: 20 }}>✅</div>
+                            : <button className="match-btn" onClick={() => handleMatch(q.id)}>Match</button>
+                          }
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Create Bet */}
+                  <div>
+                    <div className="create-bet">
+                      <div className="create-title">+ Post a Challenge</div>
+                      <div className="game-select">
+                        {GAMES.map(g => (
+                          <button
+                            key={g.id}
+                            className={`game-chip ${selectedGame === g.id ? "sel" : ""}`}
+                            style={{ "--gc": g.color }}
+                            onClick={() => setSelectedGame(g.id)}
+                          >
+                            {g.icon} {g.name}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="bet-inputs">
+                        <div className="bet-input-group">
+                          <div className="bet-input-label">Stake (€)</div>
+                          <input className="bet-input" type="number" value={stakeInput} onChange={e => setStakeInput(e.target.value)} min="1" />
+                        </div>
+                        <div className="bet-input-group">
+                          <div className="bet-input-label">Format</div>
+                          <select className="bet-select">
+                            {selectedGame === "rl" && <>
+                              <option>BO3 1v1</option>
+                              <option>BO5 1v1</option>
+                              <option>BO1 1v1</option>
+                            </>}
+                            {selectedGame === "fifa" && <>
+                              <option>1 Leg</option>
+                              <option>2 Legs</option>
+                            </>}
+                            {selectedGame === "chess" && <>
+                              <option>10+0 Blitz</option>
+                              <option>5+3 Blitz</option>
+                              <option>3+2 Bullet</option>
+                            </>}
+                            {selectedGame === "cod" && <>
+                              <option>SnD 1v1</option>
+                              <option>HP 1v1</option>
+                            </>}
+                            {selectedGame === "val" && <>
+                              <option>Unrated 1v1</option>
+                              <option>Custom 1v1</option>
+                            </>}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="escrow-note">
+                        <strong>⚡ Escrow Protected</strong> — €{stakeInput || "0"} will be locked from your balance when a challenger matches. Result is verified automatically via game API. <strong>No disputes. No chasing payments.</strong>
+                      </div>
+                      <button className="post-btn" onClick={() => {}}>Post Challenge → €{stakeInput || "0"}</button>
+                    </div>
+
+                    {/* Mini feed */}
+                    <div className="panel">
+                      <div className="panel-header">
+                        <div className="panel-title">Recent Activity</div>
+                      </div>
+                      {FEED.slice(0, 4).map(f => (
+                        <div className="feed-item" key={f.id}>
+                          <div className="feed-icon" style={{
+                            background: f.type === "win" ? `${COLORS.green}18` : f.type === "new_bet" ? `${COLORS.accent}18` : `${COLORS.yellow}18`
+                          }}>
+                            {f.type === "win" ? "🏆" : f.type === "new_bet" ? "⚡" : "🎖️"}
+                          </div>
+                          <div className="feed-text">
+                            {f.type === "win" && <><strong>{f.player}</strong> beat <span className="vs">{f.vs}</span> · {f.game} <span style={{ color: COLORS.green, fontFamily: "'JetBrains Mono'" }}>+€{f.amount}</span></>}
+                            {f.type === "new_bet" && <><strong>{f.player}</strong> posted a €{f.amount} challenge on {f.game}</>}
+                            {f.type === "milestone" && <><strong>{f.player}</strong> {f.text} 🎉</>}
+                          </div>
+                          <div className="feed-time">{f.time}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* === LEADERBOARD === */}
+            {page === "leaderboard" && (
+              <>
+                <div className="stats-row" style={{ marginBottom: 24 }}>
+                  {[
+                    { label: "Total Players", val: "2,841", sub: "Across all games", c: COLORS.accent },
+                    { label: "Total Wagered", val: "€94k", sub: "This month", c: COLORS.yellow },
+                    { label: "Biggest Win", val: "€500", sub: "By Clutch_Ade", c: COLORS.green },
+                    { label: "Your Rank", val: "#8", sub: "Top 0.3%", c: COLORS.purple },
+                  ].map((s, i) => (
+                    <div className="stat-card" key={i} style={{ "--c": s.c }}>
+                      <div className="stat-label">{s.label}</div>
+                      <div className="stat-val">{s.val}</div>
+                      <div className="stat-sub">{s.sub}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid-2">
+                  <div className="panel">
+                    <div className="panel-header">
+                      <div className="panel-title">🏆 Global Rankings</div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        {["All", "🚀", "⚽", "♟️"].map(f => (
+                          <button key={f} className="filter-chip active" style={{ padding: "3px 10px", fontSize: 11 }}>{f}</button>
+                        ))}
+                      </div>
+                    </div>
+                    {LEADERBOARD.map((p, i) => (
+                      <div className={`lb-item ${p.isYou ? "you" : ""}`} key={p.rank}>
+                        <div className={`lb-rank ${p.rank <= 3 ? "top" : ""}`}>
+                          {p.rank === 1 ? "🥇" : p.rank === 2 ? "🥈" : p.rank === 3 ? "🥉" : `#${p.rank}`}
+                        </div>
+                        <div className="lb-avatar" style={p.isYou ? { borderColor: COLORS.accent, background: COLORS.accentDim } : {}}>
+                          {p.player[0]}
+                        </div>
+                        <div className="lb-info">
+                          <div className="lb-player">{p.player} {p.isYou && <span style={{ fontSize: 10, color: COLORS.accent, marginLeft: 4 }}>YOU</span>} <span>{p.game}</span></div>
+                          <div className="lb-sub">{p.wins}W · {p.losses}L</div>
+                        </div>
+                        {p.streak > 0 && <div className="streak-badge">🔥 {p.streak}W</div>}
+                        <div className="lb-stats">
+                          <div className="lb-stat">
+                            <div className="lb-stat-val" style={{ color: COLORS.green }}>€{p.earnings.toLocaleString()}</div>
+                            <div className="lb-stat-label">Earned</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                    {/* Top Game Stats */}
+                    <div className="panel">
+                      <div className="panel-header"><div className="panel-title">Your Stats</div></div>
+                      <div style={{ padding: "20px" }}>
+                        {[
+                          { label: "Rocket League", wins: 14, losses: 9, color: COLORS.accent, icon: "🚀" },
+                          { label: "EA FC 25", wins: 5, losses: 4, color: COLORS.green, icon: "⚽" },
+                          { label: "Chess", wins: 2, losses: 2, color: COLORS.yellow, icon: "♟️" },
+                        ].map(g => (
+                          <div key={g.label} style={{ marginBottom: 16 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 13 }}>
+                              <span>{g.icon} {g.label}</span>
+                              <span style={{ fontFamily: "'JetBrains Mono'", color: g.color }}>{g.wins}W / {g.losses}L</span>
+                            </div>
+                            <div style={{ background: COLORS.bg, borderRadius: 100, height: 6, overflow: "hidden" }}>
+                              <div style={{
+                                width: `${(g.wins / (g.wins + g.losses)) * 100}%`,
+                                height: "100%",
+                                background: g.color,
+                                borderRadius: 100,
+                                transition: "width 0.5s ease"
+                              }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Most Active */}
+                    <div className="panel">
+                      <div className="panel-header"><div className="panel-title">🔥 Hot Right Now</div></div>
+                      {[
+                        { player: "Clutch_Ade", detail: "On a 11-game win streak", badge: "🔥11" },
+                        { player: "GoalMachine", detail: "Posted 3 challenges today", badge: "⚡" },
+                        { player: "PawnStorm99", detail: "Biggest earner this week", badge: "💰" },
+                      ].map((h, i) => (
+                        <div key={i} className="feed-item">
+                          <div className="lb-avatar">{h.player[0]}</div>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 700, fontSize: 14 }}>{h.player}</div>
+                            <div style={{ fontSize: 12, color: COLORS.textMuted }}>{h.detail}</div>
+                          </div>
+                          <div className="streak-badge">{h.badge}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* === WALLET === */}
+            {page === "wallet" && (
+              <>
+                <div className="wallet-hero">
+                  <div className="wallet-hero-bal">
+                    <div className="wallet-hero-label">Total Balance</div>
+                    <div className="wallet-hero-amount">€{balance.toFixed(2)}</div>
+                    <div className="wallet-hero-sub">€0.00 in active escrow · Ready to play</div>
+                  </div>
+                  <div className="wallet-actions">
+                    <button className="wallet-action-btn primary" onClick={() => setShowDeposit(true)}>+ Deposit</button>
+                    <button className="wallet-action-btn secondary">Withdraw</button>
+                  </div>
+                </div>
+
+                <div className="grid-2">
+                  <div className="panel">
+                    <div className="panel-header">
+                      <div className="panel-title">Transaction History</div>
+                      <button className="panel-btn">Export</button>
+                    </div>
+                    {TRANSACTIONS.map((tx, i) => (
+                      <div className="tx-item" key={i}>
+                        <div className="tx-icon" style={{ background: `${tx.color}18` }}>
+                          {tx.type === "win" ? "🏆" : tx.type === "loss" ? "💔" : tx.type === "deposit" ? "⬇️" : "⬆️"}
+                        </div>
+                        <div className="tx-info">
+                          <div className="tx-desc">{tx.desc}</div>
+                          <div className="tx-date">{tx.date}</div>
+                        </div>
+                        <div className="tx-amount" style={{ color: tx.color }}>{tx.amount}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                    <div className="panel">
+                      <div className="panel-header"><div className="panel-title">Payment Methods</div></div>
+                      <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+                        {[
+                          { icon: "₿", name: "Bitcoin", addr: "bc1q...3f9x", color: "#f7931a" },
+                          { icon: "Ξ", name: "Ethereum", addr: "0x3f...a9b2", color: "#627eea" },
+                          { icon: "🏦", name: "Bank Transfer", addr: "IBAN: IE29 AIBK...4321", color: COLORS.textMuted },
+                        ].map((m, i) => (
+                          <div key={i} style={{
+                            display: "flex", alignItems: "center", gap: 12,
+                            padding: "12px 16px", borderRadius: 10,
+                            border: `1px solid ${COLORS.border}`,
+                            background: COLORS.surfaceAlt
+                          }}>
+                            <div style={{
+                              width: 36, height: 36, borderRadius: 8,
+                              background: `${m.color}22`,
+                              border: `1px solid ${m.color}44`,
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              fontSize: 16, color: m.color, fontWeight: 700
+                            }}>{m.icon}</div>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontWeight: 700, fontSize: 14 }}>{m.name}</div>
+                              <div style={{ fontSize: 11, color: COLORS.textMuted, fontFamily: "'JetBrains Mono'" }}>{m.addr}</div>
+                            </div>
+                            <div style={{ fontSize: 11, color: COLORS.green, fontWeight: 700 }}>ACTIVE</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="panel">
+                      <div className="panel-header"><div className="panel-title">Platform Fees</div></div>
+                      <div style={{ padding: 20 }}>
+                        {[
+                          { label: "Platform cut per win", val: "5%" },
+                          { label: "Withdrawal fee (crypto)", val: "0%" },
+                          { label: "Withdrawal fee (bank)", val: "1%" },
+                          { label: "Min deposit", val: "€5" },
+                          { label: "Min stake", val: "€1" },
+                        ].map((f, i) => (
+                          <div key={i} style={{
+                            display: "flex", justifyContent: "space-between",
+                            padding: "10px 0",
+                            borderBottom: i < 4 ? `1px solid ${COLORS.border}` : "none",
+                            fontSize: 14
+                          }}>
+                            <span style={{ color: COLORS.textMuted }}>{f.label}</span>
+                            <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 700, color: COLORS.text }}>{f.val}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* === LIVE FEED === */}
+            {page === "feed" && (
+              <div className="grid-2">
+                <div className="panel">
+                  <div className="panel-header">
+                    <div className="panel-title"><span className="live-dot"></span>Live Activity</div>
+                    <div className="panel-badge">REALTIME</div>
+                  </div>
+                  {[...FEED, ...FEED].map((f, i) => (
+                    <div className="feed-item" key={i}>
+                      <div className="feed-icon" style={{
+                        background: f.type === "win" ? `${COLORS.green}18` : f.type === "new_bet" ? `${COLORS.accent}18` : `${COLORS.yellow}18`,
+                        width: 40, height: 40, borderRadius: 10
+                      }}>
+                        {f.type === "win" ? "🏆" : f.type === "new_bet" ? "⚡" : "🎖️"}
+                      </div>
+                      <div className="feed-text">
+                        {f.type === "win" && <><strong>{f.player}</strong> beat <span className="vs">{f.vs}</span> · {f.game} <span style={{ color: COLORS.green, fontFamily: "'JetBrains Mono'" }}>+€{f.amount}</span></>}
+                        {f.type === "new_bet" && <><strong>{f.player}</strong> posted a €{f.amount} challenge on {f.game}</>}
+                        {f.type === "milestone" && <><strong>{f.player}</strong> {f.text} 🎉</>}
+                      </div>
+                      <div className="feed-time">{f.time}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                  <div className="panel">
+                    <div className="panel-header"><div className="panel-title">🎮 Active Matches</div></div>
+                    {[
+                      { p1: "Clutch_Ade", p2: "PawnStorm99", game: "🚀 Rocket League BO3", stake: 100, progress: "Game 2 of 3" },
+                      { p1: "GoalMachine", p2: "Dribble_God", game: "⚽ EA FC 25", stake: 50, progress: "In Progress" },
+                    ].map((m, i) => (
+                      <div key={i} style={{ padding: "16px 20px", borderBottom: `1px solid ${COLORS.border}` }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+                          <span style={{ fontSize: 12, color: COLORS.textMuted, fontFamily: "'JetBrains Mono'" }}>{m.game}</span>
+                          <span style={{ fontSize: 12, color: COLORS.yellow, fontFamily: "'JetBrains Mono'" }}>€{m.stake}</span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                          <strong style={{ flex: 1, fontSize: 14 }}>{m.p1}</strong>
+                          <span style={{ fontSize: 11, color: COLORS.textMuted, background: COLORS.surfaceAlt, padding: "3px 8px", borderRadius: 6, fontFamily: "'JetBrains Mono'" }}>VS</span>
+                          <strong style={{ flex: 1, fontSize: 14, textAlign: "right" }}>{m.p2}</strong>
+                        </div>
+                        <div style={{ fontSize: 11, color: COLORS.green, fontFamily: "'JetBrains Mono'" }}>
+                          <span className="live-dot"></span>{m.progress}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="panel">
+                    <div className="panel-header"><div className="panel-title">📊 Today's Stats</div></div>
+                    <div style={{ padding: 20, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                      {[
+                        { label: "Matches Played", val: "142", c: COLORS.accent },
+                        { label: "Total Wagered", val: "€3,840", c: COLORS.yellow },
+                        { label: "Biggest Pot", val: "€500", c: COLORS.green },
+                        { label: "Active Now", val: "38", c: COLORS.purple },
+                      ].map((s, i) => (
+                        <div key={i} style={{
+                          background: COLORS.surfaceAlt,
+                          border: `1px solid ${COLORS.border}`,
+                          borderRadius: 10,
+                          padding: "14px",
+                        }}>
+                          <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: "uppercase", color: COLORS.textMuted, fontFamily: "'JetBrains Mono'", marginBottom: 6 }}>{s.label}</div>
+                          <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'JetBrains Mono'", color: s.c }}>{s.val}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+
+        {/* DEPOSIT MODAL */}
+        {showDeposit && (
+          <div className="modal-overlay" onClick={() => setShowDeposit(false)}>
+            <div className="modal" onClick={e => e.stopPropagation()}>
+              <div className="modal-title">Deposit Funds</div>
+              <div className="modal-sub">Funds are held securely in your Rivalr wallet and locked into escrow during active bets.</div>
+
+              <div className="method-grid">
+                {[
+                  { id: "crypto", icon: "₿", name: "Crypto" },
+                  { id: "eth", icon: "Ξ", name: "Ethereum" },
+                  { id: "bank", icon: "🏦", name: "Bank Transfer" },
+                  { id: "revolut", icon: "🔄", name: "Revolut" },
+                ].map(m => (
+                  <div key={m.id} className={`method-card ${depositMethod === m.id ? "sel" : ""}`} onClick={() => setDepositMethod(m.id)}>
+                    <div className="method-icon">{m.icon}</div>
+                    <div className="method-name">{m.name}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="modal-input-group">
+                <div className="modal-input-label">Amount (€)</div>
+                <input className="modal-input" type="number" value={depositAmount} onChange={e => setDepositAmount(e.target.value)} min="5" />
+              </div>
+
+              <div style={{ fontSize: 12, color: COLORS.textMuted, marginBottom: 16, padding: "10px 12px", background: COLORS.surfaceAlt, borderRadius: 8, border: `1px solid ${COLORS.border}` }}>
+                Min deposit €5 · Crypto deposits confirm in ~10 mins · Bank 1-2 business days
+              </div>
+
+              <div className="modal-btns">
+                <button className="modal-cancel" onClick={() => setShowDeposit(false)}>Cancel</button>
+                <button className="modal-confirm" onClick={handleDeposit}>Deposit €{depositAmount || "0"}</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
